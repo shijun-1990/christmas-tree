@@ -293,7 +293,7 @@ function initSynth(){
 function startAudio(){
   if(MUSIC_URL){
     if(!audioEl){audioEl=new Audio(MUSIC_URL);audioEl.loop=true;audioEl.volume=0.6;audioEl.preload='auto';
-      audioEl.addEventListener('error',()=>{if(playing)toggleMusic(true,'synth')})}
+      audioEl.addEventListener('error',()=>{audioEl=null;curMode='';toggleMusic(true,'synth')})}
     if(curMode!=='url'||!playing)toggleMusic(true,'url');
     return;
   }
@@ -354,7 +354,7 @@ document.getElementById('bWish').onclick=()=>{
 };
 let snowOn=true;
 document.getElementById('bSnow').onclick=e=>{snowOn=!snowOn;snow.visible=snowOn;e.target.textContent=snowOn?'雪':'雪 关'};
-document.getElementById('bMusic').onclick=()=>{startAudio();if(playing)toggleMusic(false)};
+document.getElementById('bMusic').onclick=()=>{if(playing){toggleMusic(false)}else{startAudio()}};
 addEventListener('keydown',()=>startAudio());
 
 let mob=false;
