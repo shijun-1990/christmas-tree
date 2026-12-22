@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>赵玲 · 圣诞快乐</title>
+<title>王秀 · 圣诞快乐</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{height:100%;overflow:hidden;background:#04060d}
@@ -40,7 +40,7 @@ button:hover{background:rgba(255,215,150,.16);border-color:rgba(255,215,150,.6);
 <div class="veil"></div>
 <div class="ov"><div class="txt">
   <p class="kicker">Merry Christmas</p>
-  <h1>赵玲<em>，爱你吆</em> <i class="heart">♥</i></h1>
+  <h1>王秀<em>，爱你吆</em> <i class="heart">♥</i></h1>
   <p class="wish" id="wish">这棵树上的每一盏灯，都是替我说给你听的话。</p>
   <div class="btns">
     <button id="bPal">灯光</button>
@@ -52,13 +52,16 @@ button:hover{background:rgba(255,215,150,.16);border-color:rgba(255,215,150,.6);
 <div class="hint">拖动旋转 · 双指/滚轮缩放 · 点一下树有惊喜</div>
 <div class="err" id="err">3D 引擎没有加载成功<br>检查一下网络再刷新试试</div>
 <script type="module">
+/* ===== 想换音乐：把 mp3 直链粘到下面引号里；留空则用页面内置的八音盒 ===== */
+const MUSIC_URL='';
+
 const CDNS=['https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js','https://unpkg.com/three@0.160.0/build/three.module.js','https://esm.sh/three@0.160.0','./three.module.js'];
 const imp=(u,ms)=>Promise.race([import(u),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),ms))]);
 let THREE=null;
 for(const u of CDNS){try{THREE=await imp(u,4000);break}catch(e){}}
 if(!THREE){document.getElementById('err').style.display='grid';throw new Error('three load failed')}
 
-const WISHES=['这棵树上的每一盏灯，都是替我说给你听的话。','赵玲，愿你所遇皆温柔，所求皆如愿。','今年的雪，是替我把心意铺满整条街。','想和你一起，把这棵树的灯一盏盏点亮。','爱你吆——这句话，我想说很多很多年。','圣诞快乐，我最想见的人。'];
+const WISHES=['这棵树上的每一盏灯，都是替我说给你听的话。','王秀，愿你所遇皆温柔，所求皆如愿。','今年的雪，是替我把心意铺满整条街。','想和你一起，把这棵树的灯一盏盏点亮。','爱你吆——这句话，我想说很多很多年。','圣诞快乐，我最想见的人。'];
 const PALS=[
  {n:'暖金',c:[0xfff6d8,0xffd98a,0xffb15c,0xff7d54,0xffe9b0],g:0xffc078},
  {n:'冰蓝',c:[0xf2fbff,0xa9e8ff,0x69c9ff,0x7d8dff,0xeafaff],g:0x8ec8ff},
@@ -270,25 +273,33 @@ cv.addEventListener('touchstart',onDown,{passive:false});
 cv.addEventListener('touchmove',onMove,{passive:false});
 cv.addEventListener('touchend',onUp);
 
-let ac=null,master=null,playing=false,timer=null,idx=0,nextT=0;
-const F={G4:392.00,C5:523.25,D5:587.33,E5:659.25,F5:698.46,G5:783.99,A5:880.00,B4:493.88,C6:1046.5};
-const SONG=[['E5',1],['E5',1],['E5',2],['E5',1],['E5',1],['E5',2],['E5',1],['G5',1],['C5',1.5],['D5',.5],['E5',4],
- ['F5',1],['F5',1],['F5',1.5],['F5',.5],['F5',1],['E5',1],['E5',1],['E5',.5],['E5',.5],['D5',1],['D5',1],['E5',1],['D5',2],['G5',2]];
-const beat=0.33;
+/* ---------- 音乐：外部 mp3 优先，否则内置八音盒《We Wish You a Merry Christmas》 ---------- */
+let ac=null,master=null,playing=false,timer=null,idx=0,nextT=0,audioEl=null,synthReady=false,curMode='';
+const F={G4:392.00,A4:440.00,B4:493.88,C5:523.25,D5:587.33,E5:659.25,F5:698.46,G5:783.99};
+const LINE=[['G4',1.5],['C5',1.5],['C5',1],['D5',1],['C5',1],['B4',1],['A4',3]];
+const SONG=[...LINE,...LINE,...LINE,['A4',1],['A4',1],['D5',1.5],['D5',1],['E5',1],['D5',1],['C5',1],['B4',1],['G4',3]];
+const beat=0.34;
+function initSynth(){
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  master=ac.createGain();master.gain.value=0.0;master.connect(ac.destination);
+  const conv=ac.createConvolver();const len=Math.floor(ac.sampleRate*1.9);
+  const buf=ac.createBuffer(2,len,ac.sampleRate);
+  for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch);
+    for(let i=0;i<len;i++){d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)}}
+  conv.buffer=buf;
+  const wet=ac.createGain();wet.gain.value=0.34;conv.connect(wet);wet.connect(master);
+  window.__conv=conv;synthReady=true;
+}
 function startAudio(){
-  if(!ac){
-    ac=new (window.AudioContext||window.webkitAudioContext)();
-    master=ac.createGain();master.gain.value=0.0;master.connect(ac.destination);
-    const conv=ac.createConvolver();const len=ac.sampleRate*1.9;
-    const buf=ac.createBuffer(2,len,ac.sampleRate);
-    for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch);
-      for(let i=0;i<len;i++){d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)}}
-    conv.buffer=buf;
-    const wet=ac.createGain();wet.gain.value=0.34;conv.connect(wet);wet.connect(master);master.connect(ac.destination);
-    window.__conv=conv;
+  if(MUSIC_URL){
+    if(!audioEl){audioEl=new Audio(MUSIC_URL);audioEl.loop=true;audioEl.volume=0.6;audioEl.preload='auto';
+      audioEl.addEventListener('error',()=>{if(playing)toggleMusic(true,'synth')})}
+    if(curMode!=='url'||!playing)toggleMusic(true,'url');
+    return;
   }
+  if(!ac)initSynth();
   if(ac.state==='suspended')ac.resume();
-  if(!playing)setTimeout(()=>{if(!playing)toggleMusic(true)},60);
+  if(!playing)toggleMusic(true,'synth');
 }
 function note(f,t,dur,vol){
   const o1=ac.createOscillator(),o2=ac.createOscillator(),g=ac.createGain(),g2=ac.createGain();
@@ -303,7 +314,7 @@ function note(f,t,dur,vol){
   o1.start(t);o2.start(t);o1.stop(t+dur*2+0.1);o2.stop(t+dur*2+0.1);
 }
 function schedule(){
-  if(!playing)return;
+  if(!playing||curMode!=='synth'||!synthReady)return;
   while(nextT<ac.currentTime+0.6){
     const [nm,b]=SONG[idx%SONG.length];
     const dur=b*beat;
@@ -311,11 +322,17 @@ function schedule(){
     nextT+=dur;idx++;
   }
 }
-function toggleMusic(on){
+function toggleMusic(on,mode){
+  if(mode)curMode=mode;
   if(on===undefined)on=!playing;
-  if(on&&!ac){startAudio();return}
-  playing=on;
   const btn=document.getElementById('bMusic');
+  playing=on;
+  if(curMode==='url'&&audioEl){
+    if(playing){audioEl.play().then(()=>{btn.textContent='音乐 开'}).catch(()=>{curMode='';})}
+    else{audioEl.pause();btn.textContent='音乐'}
+    return;
+  }
+  if(!synthReady){initSynth()}
   if(playing){
     ac.resume();
     master.gain.cancelScheduledValues(ac.currentTime);
@@ -324,7 +341,7 @@ function toggleMusic(on){
     clearInterval(timer);timer=setInterval(schedule,180);schedule();
     btn.textContent='音乐 开';
   }else{
-    master.gain.setTargetAtTime(0.0,ac.currentTime,0.25);
+    if(master)master.gain.setTargetAtTime(0.0,ac.currentTime,0.25);
     clearInterval(timer);timer=null;
     btn.textContent='音乐';
   }
@@ -337,7 +354,7 @@ document.getElementById('bWish').onclick=()=>{
 };
 let snowOn=true;
 document.getElementById('bSnow').onclick=e=>{snowOn=!snowOn;snow.visible=snowOn;e.target.textContent=snowOn?'雪':'雪 关'};
-document.getElementById('bMusic').onclick=()=>{if(!ac){startAudio()}else{toggleMusic()}};
+document.getElementById('bMusic').onclick=()=>{startAudio();if(playing)toggleMusic(false)};
 addEventListener('keydown',()=>startAudio());
 
 let mob=false;
