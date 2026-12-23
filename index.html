@@ -306,19 +306,37 @@ cv.addEventListener('touchstart',onDown,{passive:false});
 cv.addEventListener('touchmove',onMove,{passive:false});
 cv.addEventListener('touchend',onUp);
 
-let ac=null,master=null,playing=false,timer=null,idx=0,nextT=0,audioEl=null,synthReady=false,curMode='';
-const F={G4:392,A4:440,B4:493.88,C5:523.25,D5:587.33,E5:659.25,G5:783.99};
-const LINE=[['G4',1.5],['C5',1.5],['C5',1],['D5',1],['C5',1],['B4',1],['A4',3]];
-const SONG=[...LINE,...LINE,...LINE,['A4',1],['A4',1],['D5',1.5],['D5',1],['E5',1],['D5',1],['C5',1],['B4',1],['G4',3]];
-const beat=0.34;
+let ac=null,master=null,playing=false,timer=null,audioEl=null,synthReady=false,curMode='',evIdx=0,loopT0=0;
+const F={G3:196.00,A3:220.00,C4:261.63,D4:293.66,E4:329.63,G4:392.00,A4:440.00,C5:523.25,D5:587.33,E5:659.25,G5:783.99};
+const beat=0.62,LOOP=32;
+const MEL=[[0,'G4',1],[1,'A4',.5],[1.5,'C5',.5],[2,'D5',2],
+ [4,'E5',1],[5,'D5',.5],[5.5,'C5',.5],[6,'A4',2],
+ [8,'G4',.5],[8.5,'A4',.5],[9,'C5',1],[10,'D5',1],[11,'E5',1],
+ [12,'D5',3],
+ [16,'E5',1],[17,'G5',.5],[17.5,'E5',.5],[18,'D5',2],
+ [20,'C5',1],[21,'A4',1],[22,'G4',2],
+ [24,'A4',.5],[24.5,'C5',.5],[25,'D5',1],[26,'E5',1],[27,'D5',1],
+ [28,'G4',4]];
+const BARS=[['G3','D4','G4','D4'],['A3','E4','A4','E4'],['C4','G4','C5','G4'],['D4','A4','D5','A4'],
+ ['E4','G4','E5','G4'],['C4','G4','C5','G4'],['D4','A4','D5','A4'],['G3','D4','G4','D4']];
+const EVENTS=[];
+MEL.forEach(m=>EVENTS.push({b:m[0],k:'m',f:F[m[1]],d:m[2]}));
+BARS.forEach((ch,bi)=>{
+  for(let i=0;i<8;i++)EVENTS.push({b:bi*4+i*0.5,k:'a',f:F[ch[i%4]],v:i%4===0?0.125:0.08});
+  EVENTS.push({b:bi*4,k:'a',f:F[ch[0]]/2,v:0.11});
+});
+EVENTS.sort((x,y)=>x.b-y.b);
 function initSynth(){
   ac=new (window.AudioContext||window.webkitAudioContext)();
-  master=ac.createGain();master.gain.value=0.0001;master.connect(ac.destination);
-  const conv=ac.createConvolver(),len=Math.floor(ac.sampleRate*1.9),buf=ac.createBuffer(2,len,ac.sampleRate);
-  for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)}
+  master=ac.createGain();master.gain.value=0.0001;const an=ac.createAnalyser();an.fftSize=2048;master.connect(an);an.connect(ac.destination);window.__an=an;
+  const conv=ac.createConvolver(),len=Math.floor(ac.sampleRate*2.2),buf=ac.createBuffer(2,len,ac.sampleRate);
+  for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.2)}
   conv.buffer=buf;
-  const wet=ac.createGain();wet.gain.value=0.36;conv.connect(wet);wet.connect(master);
-  window.__conv=conv;synthReady=true;
+  const wet=ac.createGain();wet.gain.value=0.42;conv.connect(wet);wet.connect(master);
+  window.__conv=conv;
+  const nb=ac.createBuffer(1,Math.floor(ac.sampleRate*0.06),ac.sampleRate),nd=nb.getChannelData(0);
+  for(let i=0;i<nd.length;i++)nd[i]=(Math.random()*2-1)*Math.pow(1-i/nd.length,3);
+  window.__nb=nb;synthReady=true;
 }
 function startAudio(){
   if(MUSIC_URL){
@@ -331,21 +349,51 @@ function startAudio(){
   if(ac.state==='suspended')ac.resume();
   if(!playing)toggleMusic(true,'synth');
 }
-function note(f,t,dur,vol){
-  const o1=ac.createOscillator(),o2=ac.createOscillator(),g=ac.createGain(),g2=ac.createGain();
-  o1.type='triangle';o1.frequency.value=f;o2.type='sine';o2.frequency.value=f*2.003;
-  g2.gain.value=0.2;o2.connect(g2);g2.connect(g);o1.connect(g);
+function flute(f,t,dur,vol){
+  const o=ac.createOscillator(),o2=ac.createOscillator(),g=ac.createGain(),lp=ac.createBiquadFilter(),lfo=ac.createOscillator(),lg=ac.createGain(),g2=ac.createGain();
+  o.type='triangle';o.frequency.value=f;
+  o2.type='sine';o2.frequency.value=f*2.01;
+  g2.gain.value=0.10;o2.connect(g2);g2.connect(lp);o.connect(lp);
+  lp.type='lowpass';lp.frequency.value=2600;lp.Q.value=0.9;
+  lfo.frequency.value=5.2;lg.gain.value=f*0.006;lfo.connect(lg);lg.connect(o.frequency);
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(vol,t+0.07);
+  g.gain.exponentialRampToValueAtTime(vol*0.72,t+dur*0.6);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur*0.98+0.18);
+  lp.connect(g);g.connect(master);g.connect(window.__conv);
+  o.start(t);o2.start(t);lfo.start(t);
+  const end=t+dur+0.5;o.stop(end);o2.stop(end);lfo.stop(end);
+}
+function zheng(f,t,vol){
+  const g=ac.createGain(),lp=ac.createBiquadFilter();
+  lp.type='lowpass';lp.frequency.value=4200;
+  [[1,1],[2,0.32],[3.01,0.13]].forEach(p=>{
+    const o=ac.createOscillator(),gg=ac.createGain();
+    o.type='sine';o.frequency.value=f*p[0];gg.gain.value=p[1];
+    o.connect(gg);gg.connect(lp);o.start(t);o.stop(t+1.8);
+  });
+  const n=ac.createBufferSource();n.buffer=window.__nb;
+  const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=2200;bp.Q.value=0.7;
+  const ng=ac.createGain();ng.gain.value=vol*0.55;
+  n.connect(bp);bp.connect(ng);ng.connect(lp);n.start(t);
   g.gain.setValueAtTime(0.0001,t);
   g.gain.exponentialRampToValueAtTime(vol,t+0.008);
-  g.gain.exponentialRampToValueAtTime(0.0001,t+dur*1.9);
-  g.connect(master);g.connect(window.__conv);
-  o1.start(t);o2.start(t);o1.stop(t+dur*2+0.1);o2.stop(t+dur*2+0.1);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+1.5);
+  lp.connect(g);g.connect(master);g.connect(window.__conv);
 }
 function schedule(){
   if(!playing||curMode!=='synth'||!synthReady)return;
-  while(nextT<ac.currentTime+0.6){
-    const s=SONG[idx%SONG.length],dur=s[1]*beat;
-    note(F[s[0]],nextT,dur,0.10);nextT+=dur;idx++;
+  const horizon=ac.currentTime+1.1;let guard=0;
+  while(guard++<300){
+    const ev=EVENTS[evIdx%EVENTS.length];
+    const loopN=Math.floor(evIdx/EVENTS.length);
+    const tt=loopT0+(loopN*LOOP+ev.b)*beat;
+    if(tt>horizon)break;
+    if(tt>ac.currentTime-0.02){
+      if(ev.k==='m')flute(ev.f,tt,ev.d*beat,0.085);
+      else zheng(ev.f,tt,ev.v);
+    }
+    evIdx++;
   }
 }
 function toggleMusic(on,mode){
@@ -362,12 +410,12 @@ function toggleMusic(on,mode){
   if(playing){
     ac.resume();
     master.gain.cancelScheduledValues(ac.currentTime);
-    master.gain.setTargetAtTime(0.8,ac.currentTime,0.5);
-    nextT=Math.max(nextT,ac.currentTime+0.15);
-    clearInterval(timer);timer=setInterval(schedule,180);schedule();
+    master.gain.setTargetAtTime(1.55,ac.currentTime,0.6);
+    evIdx=0;loopT0=ac.currentTime+0.18;
+    clearInterval(timer);timer=setInterval(schedule,200);schedule();
     btn.textContent='音乐 开';
   }else{
-    master.gain.setTargetAtTime(0.0001,ac.currentTime,0.25);
+    master.gain.setTargetAtTime(0.0001,ac.currentTime,0.3);
     clearInterval(timer);timer=null;btn.textContent='音乐';
   }
 }
