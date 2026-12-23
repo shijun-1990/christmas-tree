@@ -31,6 +31,10 @@ button{font-family:inherit;font-size:12px;letter-spacing:.08em;color:#dcd0f5;bac
 button:hover{background:rgba(180,140,255,.22);border-color:rgba(210,175,255,.65);color:#fff}
 .hint{position:fixed;left:5vw;bottom:2.4vh;font-size:11px;letter-spacing:.08em;color:rgba(200,185,235,.4);pointer-events:none}
 .scrim{position:fixed;left:0;right:0;bottom:0;height:52vh;background:linear-gradient(to top,rgba(5,3,15,.96),rgba(5,3,15,.62) 46%,rgba(5,3,15,0));pointer-events:none;display:none;z-index:1}
+#cam{position:fixed;right:4vw;bottom:14.5vh;width:118px;height:88px;object-fit:cover;border-radius:12px;border:1px solid rgba(210,175,255,.55);display:none;transform:scaleX(-1);z-index:6;box-shadow:0 0 26px rgba(150,90,255,.5);opacity:.92;pointer-events:none}
+@media(max-width:860px){#cam{width:84px;height:62px;top:7vh;right:4.5vw;bottom:auto}
+button{font-size:11px;padding:6px 10px;letter-spacing:.04em}
+.btns{gap:6px!important;right:5vw}}
 .err{position:fixed;inset:0;display:none;place-content:center;text-align:center;padding:30px;font-size:14px;line-height:2;color:#cfc4e8;background:#05030f;z-index:9}
 @media(max-width:860px){
  .scrim{display:block}
@@ -64,8 +68,12 @@ button:hover{background:rgba(180,140,255,.22);border-color:rgba(210,175,255,.65)
   <button id="bWish">换句话</button>
   <button id="bSnow">雪</button>
   <button id="bMusic">音乐</button>
+  <button id="bHand">手势</button>
+  <button id="bPhoto">照片</button>
 </div>
-<div class="hint">拖动旋转 · 双指/滚轮缩放 · 点一下树有惊喜</div>
+<video id="cam" playsinline muted autoplay></video>
+<input type="file" id="fp" accept="image/*" multiple style="display:none">
+<div class="hint">拖动旋转 · 双指缩放 · 点树爆星光 · 可开手势 / 挂照片</div>
 <div class="err" id="err">3D 引擎没有加载成功<br>检查一下网络再刷新试试</div>
 <script type="module">
 const MUSIC_URL='';
@@ -401,6 +409,107 @@ document.getElementById('bWish').onclick=()=>{
   },420);
 };
 
+/* ---------- 隔空手势控树 ---------- */
+const vid=document.getElementById('cam');
+const camC=document.createElement('canvas');camC.width=64;camC.height=48;
+const cctx=camC.getContext('2d',{willReadFrequently:true});
+const bHand=document.getElementById('bHand');
+let camOn=false,camStream=null,camRaf=0,prevFrame=null,camTick=0,lastBurst=0;
+bHand.onclick=async()=>{
+  if(camOn){stopCam();return}
+  try{
+    camStream=await navigator.mediaDevices.getUserMedia({video:{width:320,height:240,facingMode:'user'},audio:false});
+    vid.srcObject=camStream;await vid.play();
+    vid.style.display='block';camOn=true;bHand.textContent='手势 开';prevFrame=null;
+    loopCam();
+  }catch(e){
+    bHand.textContent='手势 不可用';
+    setTimeout(()=>{bHand.textContent='手势'},2200);
+  }
+};
+function stopCam(){
+  camOn=false;cancelAnimationFrame(camRaf);
+  if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null}
+  vid.style.display='none';bHand.textContent='手势';prevFrame=null;
+}
+function loopCam(){
+  if(!camOn)return;
+  camRaf=requestAnimationFrame(loopCam);
+  if((camTick++)%3)return;
+  cctx.drawImage(vid,0,0,64,48);
+  const d=cctx.getImageData(0,0,64,48).data;
+  const g=new Uint8Array(64*48);
+  for(let i=0,k=0;i<d.length;i+=4,k++)g[k]=(d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11)|0;
+  if(prevFrame){
+    let sx=0,n=0;
+    for(let y=0;y<48;y++)for(let x=0;x<64;x++){
+      const i=y*64+x;
+      if(Math.abs(g[i]-prevFrame[i])>18){sx+=x;n++}
+    }
+    if(n>28){
+      const cx=(sx/n)/64,area=n/(64*48);
+      cam.thT-=(cx-0.5)*0.16;
+      cam.rT=THREE.MathUtils.clamp(cam.rT-(area-0.10)*1.1,7,18);
+      idle=0;
+      if(area>0.26&&performance.now()-lastBurst>1400){lastBurst=performance.now();burst(new THREE.Vector3(0,2.1,0.5))}
+    }
+  }
+  prevFrame=g;
+}
+
+/* ---------- 树上挂照片 ---------- */
+const fp=document.getElementById('fp');
+const photoSlots=[];
+document.getElementById('bPhoto').onclick=()=>fp.click();
+fp.onchange=()=>{
+  Array.from(fp.files).slice(0,6).forEach(f=>{
+    const r=new FileReader();
+    r.onload=()=>{const img=new Image();img.onload=()=>addPhoto(img);img.src=r.result};
+    r.readAsDataURL(f);
+  });
+  fp.value='';
+};
+function cardTex(img){
+  const S=288,c2=document.createElement('canvas');c2.width=c2.height=S;
+  const g=c2.getContext('2d'),r=34;
+  g.fillStyle='rgba(10,6,22,0.88)';
+  g.beginPath();
+  g.moveTo(r,0);g.lineTo(S-r,0);g.quadraticCurveTo(S,0,S,r);g.lineTo(S,S-r);
+  g.quadraticCurveTo(S,S,S-r,S);g.lineTo(r,S);g.quadraticCurveTo(0,S,0,S-r);
+  g.lineTo(0,r);g.quadraticCurveTo(0,0,r,0);g.closePath();g.fill();
+  const m=14,ir=22,iw=S-m*2;
+  g.save();
+  g.beginPath();
+  g.moveTo(m+ir,m);g.lineTo(S-m-ir,m);g.quadraticCurveTo(S-m,m,S-m,m+ir);g.lineTo(S-m,S-m-ir);
+  g.quadraticCurveTo(S-m,S-m,S-m-ir,S-m);g.lineTo(m+ir,S-m);g.quadraticCurveTo(m,S-m,m,S-m-ir);
+  g.lineTo(m,m+ir);g.quadraticCurveTo(m,m,m+ir,m);g.closePath();g.clip();
+  const side=Math.min(img.width,img.height);
+  g.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,m,m,iw,iw);
+  g.restore();
+  g.strokeStyle='rgba(255,214,160,0.92)';g.lineWidth=4;
+  g.beginPath();
+  g.moveTo(r,3);g.lineTo(S-r,3);g.quadraticCurveTo(S-3,3,S-3,r);g.lineTo(S-3,S-r);
+  g.quadraticCurveTo(S-3,S-3,S-r,S-3);g.lineTo(r,S-3);g.quadraticCurveTo(3,S-3,3,S-r);
+  g.lineTo(3,r);g.quadraticCurveTo(3,3,r,3);g.closePath();g.stroke();
+  const t=new THREE.CanvasTexture(c2);t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+function addPhoto(img){
+  if(photoSlots.length>=6)return;
+  const u=0.22+Math.random()*0.52;
+  const a=Math.atan2(camera.position.x,camera.position.z)+(Math.random()-0.5)*1.1;
+  const rr=R*(1-u)*1.16;
+  const g=new THREE.Group();
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:TEX,color:0xffc98a,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));
+  glow.scale.setScalar(1.55);
+  const card=new THREE.Sprite(new THREE.SpriteMaterial({map:cardTex(img),transparent:true,depthWrite:false}));
+  card.scale.setScalar(0.96);
+  g.add(glow,card);
+  g.position.set(Math.sin(a)*rr,u*H,Math.cos(a)*rr);
+  g.scale.setScalar(0.01);
+  tree.add(g);
+  photoSlots.push({g,card,t0:performance.now(),ph:Math.random()*6.28});
+}
+
 function resize(){
   renderer.setSize(innerWidth,innerHeight);
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
@@ -475,6 +584,11 @@ function animate(){
   star.scale.setScalar(2.2*sc);halo.scale.setScalar(6.2*sc);
   haloMat.opacity=0.22+0.55*Math.min(1,glowPulse);
   ornList.forEach((o,i)=>{o.sp.scale.setScalar(o.s0*(0.86+0.18*Math.sin(t*2.2+i)))});
+  photoSlots.forEach(p=>{
+    const k=Math.min(1,(performance.now()-p.t0)/750);
+    p.g.scale.setScalar(0.25+0.75*(1-Math.pow(1-k,3)));
+    p.g.position.y+=Math.sin(t*1.3+p.ph)*0.0012;
+  });
   renderer.render(scene,camera);
 }
 paint(0);resize();animate();
