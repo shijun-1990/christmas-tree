@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>王秀 · Merry Christmas</title>
+<title>赵玲 · Merry Christmas</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{height:100%;overflow:hidden;background:#05030f;color:#fff;-webkit-tap-highlight-color:transparent}
@@ -52,7 +52,7 @@ button{font-size:11px;padding:6px 10px;letter-spacing:.04em}
 <div class="scrim"></div>
 <div class="panel" id="panel">
   <div class="script">Merry Christmas</div>
-  <div class="name">王秀，爱你吆 <i>♥</i></div>
+  <div class="name">赵玲，爱你吆 <i>♥</i></div>
   <div class="rule"></div>
   <div class="poem">
     <span>把冬夜的星光，</span>
@@ -237,11 +237,11 @@ const mS=pointMat(false);MATS.push(mS);
 const snow=new THREE.Points(gS,mS);scene.add(snow);
 
 const bursts=[];
-function burst(p){
-  const n=110,pos=new Float32Array(n*3),vel=[],s2=new Float32Array(n),c2=new Float32Array(n*3);
+function burst(p,n=110,sm=1){
+  const pos=new Float32Array(n*3),vel=[],s2=new Float32Array(n),c2=new Float32Array(n*3);
   for(let i=0;i<n;i++){
     pos[i*3]=p.x;pos[i*3+1]=p.y;pos[i*3+2]=p.z;
-    const a=Math.random()*Math.PI*2,e=Math.random()*Math.PI-Math.PI/2,sp=0.7+Math.random()*2.4;
+    const a=Math.random()*Math.PI*2,e=Math.random()*Math.PI-Math.PI/2,sp=(0.7+Math.random()*2.4)*sm;
     vel.push(new THREE.Vector3(Math.cos(a)*Math.cos(e)*sp,Math.abs(Math.sin(e))*sp*0.95+0.35,Math.sin(a)*Math.cos(e)*sp));
     s2[i]=0.03+Math.random()*0.05;
     const warm=Math.random()<0.45;
@@ -253,7 +253,7 @@ function burst(p){
   g.setAttribute('aColor',new THREE.BufferAttribute(c2,3));
   const m=pointMat(false);m.uniforms.uH.value=pxH();MATS.push(m);
   const pts=new THREE.Points(g,m);scene.add(pts);
-  bursts.push({pts,g,m,vel,life:0,t:1.8});
+  bursts.push({pts,g,m,vel,life:0,t:n>40?1.8:0.9});
   while(MATS.length>14)MATS.shift();
   glowPulse=1;
 }
@@ -443,7 +443,7 @@ function paint(pi){
 document.getElementById('bPal').onclick=()=>{pal=(pal+1)%PAL.length;paint(pal)};
 const WISHES=[
  ['把冬夜的星光，','折成一颗星子送你，','愿你心之所向，皆是温柔，','愿你日子温暖可爱，','今年的雪，都是替我说的话。','圣诞快乐，你也是被爱着的。'],
- ['王秀，','这一年辛苦了，','愿你被世界温柔以待，','愿所有期待，都如期而至，','爱你吆，不止今天。','圣诞快乐。'],
+ ['赵玲，','这一年辛苦了，','愿你被世界温柔以待，','愿所有期待，都如期而至，','爱你吆，不止今天。','圣诞快乐。'],
  ['想和你一起，','把这棵树一盏盏点亮，','想陪你看雪，看灯，看烟花，','想把好运气都分你一半，','剩下的，明年再说。','圣诞快乐。']
 ];
 let wIdx=0;
@@ -459,16 +459,35 @@ document.getElementById('bWish').onclick=()=>{
 
 /* ---------- 隔空手势控树 ---------- */
 const vid=document.getElementById('cam');
-const camC=document.createElement('canvas');camC.width=64;camC.height=48;
+const camC=document.createElement('canvas');camC.width=80;camC.height=60;
 const cctx=camC.getContext('2d',{willReadFrequently:true});
 const bHand=document.getElementById('bHand');
-let camOn=false,camStream=null,camRaf=0,prevFrame=null,camTick=0,lastBurst=0;
+let camOn=false,camStream=null,camRaf=0,lastBurst=0,bg=null;
+
+function ringTex(){
+  const S=128,c2=document.createElement('canvas');c2.width=c2.height=S;
+  const g=c2.getContext('2d');
+  g.strokeStyle='rgba(255,255,255,.95)';g.lineWidth=7;
+  g.beginPath();g.arc(S/2,S/2,S*0.33,0,7);g.stroke();
+  g.strokeStyle='rgba(255,255,255,.45)';g.lineWidth=3;
+  g.beginPath();g.arc(S/2,S/2,S*0.13,0,7);g.stroke();
+  const gr=g.createRadialGradient(S/2,S/2,0,S/2,S/2,S*0.1);
+  gr.addColorStop(0,'rgba(255,255,255,.95)');gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr;g.beginPath();g.arc(S/2,S/2,S*0.1,0,7);g.fill();
+  const t=new THREE.CanvasTexture(c2);t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+const handMat=new THREE.SpriteMaterial({map:ringTex(),color:0xd6ecff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+const handDot=new THREE.Sprite(handMat);handDot.scale.setScalar(0.92);tree.add(handDot);
+const handHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:TEX,color:0xffc48a,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
+handHalo.scale.setScalar(1.7);tree.add(handHalo);
+let handVis=0,handU=0.5,handAT=0,handA=0,handSize=0.3,trailT=0;
+
 bHand.onclick=async()=>{
   if(camOn){stopCam();return}
   try{
     camStream=await navigator.mediaDevices.getUserMedia({video:{width:320,height:240,facingMode:'user'},audio:false});
     vid.srcObject=camStream;await vid.play();
-    vid.style.display='block';camOn=true;bHand.textContent='手势 开';prevFrame=null;
+    vid.style.display='block';camOn=true;bHand.textContent='手势 开';bg=null;
     loopCam();
   }catch(e){
     bHand.textContent='手势 不可用';
@@ -478,31 +497,38 @@ bHand.onclick=async()=>{
 function stopCam(){
   camOn=false;cancelAnimationFrame(camRaf);
   if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null}
-  vid.style.display='none';bHand.textContent='手势';prevFrame=null;
+  vid.style.display='none';bHand.textContent='手势';bg=null;
 }
 function loopCam(){
   if(!camOn)return;
   camRaf=requestAnimationFrame(loopCam);
-  if((camTick++)%3)return;
-  cctx.drawImage(vid,0,0,64,48);
-  const d=cctx.getImageData(0,0,64,48).data;
-  const g=new Uint8Array(64*48);
-  for(let i=0,k=0;i<d.length;i+=4,k++)g[k]=(d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11)|0;
-  if(prevFrame){
-    let sx=0,n=0;
-    for(let y=0;y<48;y++)for(let x=0;x<64;x++){
-      const i=y*64+x;
-      if(Math.abs(g[i]-prevFrame[i])>18){sx+=x;n++}
-    }
-    if(n>28){
-      const cx=(sx/n)/64,area=n/(64*48);
-      cam.thT-=(cx-0.5)*0.16;
-      cam.rT=THREE.MathUtils.clamp(cam.rT-(area-0.10)*1.1,7,18);
-      idle=0;
-      if(area>0.26&&performance.now()-lastBurst>1400){lastBurst=performance.now();burst(new THREE.Vector3(0,2.1,0.5))}
+  const W=80,Hh=60;
+  cctx.drawImage(vid,0,0,W,Hh);
+  const d=cctx.getImageData(0,0,W,Hh).data;
+  if(!bg){bg=new Float32Array(W*Hh);for(let i=0,k=0;i<d.length;i+=4,k++)bg[k]=d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11;}
+  let sx=0,sy=0,n=0,minx=W,maxx=0,miny=Hh,maxy=0;
+  for(let y=0;y<Hh;y++)for(let x=0;x<W;x++){
+    const i=y*W+x,v=d[i*4]*0.3+d[i*4+1]*0.59+d[i*4+2]*0.11,df=v-bg[i];
+    if(df>13||df<-13){
+      sx+=x;sy+=y;n++;
+      if(x<minx)minx=x;if(x>maxx)maxx=x;if(y<miny)miny=y;if(y>maxy)maxy=y;
+    }else{bg[i]+=(v-bg[i])*0.055}
+  }
+  if(n>10){
+    const cx=(sx/n)/W,cy=(sy/n)/Hh;
+    const bw=(maxx-minx+1)/W,bh=(maxy-miny+1)/Hh,sz=Math.max(bw,bh);
+    cam.thT-=(cx-0.5)*0.34;
+    cam.phT=THREE.MathUtils.clamp(cam.phT+(0.5-cy)*0.13,0.55,1.9);
+    handSize+=(sz-handSize)*0.3;
+    cam.rT=THREE.MathUtils.clamp(cam.rT-(handSize-0.34)*2.6,6.5,18);
+    idle=0;
+    handU+=((0.10+(1-cy)*0.76)-handU)*0.28;
+    handAT=Math.atan2(camera.position.x,camera.position.z)+(cx-0.5)*1.15;
+    if(sz>0.62&&performance.now()-lastBurst>1200){
+      lastBurst=performance.now();
+      burst(new THREE.Vector3(0,handU*H*0.95,0),90,1.15);
     }
   }
-  prevFrame=g;
 }
 
 /* ---------- 树上挂照片 ---------- */
@@ -600,7 +626,7 @@ function animate(){
 
   idle+=dt;
   if(idle>3.4&&!dragging)cam.thT+=dt*0.075;
-  cam.th+=(cam.thT-cam.th)*0.08;cam.ph+=(cam.phT-cam.ph)*0.08;cam.r+=(cam.rT-cam.r)*0.08;
+  cam.th+=(cam.thT-cam.th)*0.12;cam.ph+=(cam.phT-cam.ph)*0.10;cam.r+=(cam.rT-cam.r)*0.10;
   camera.position.set(
     target.x+cam.r*Math.sin(cam.ph)*Math.sin(cam.th),
     target.y+cam.r*Math.cos(cam.ph),
@@ -632,6 +658,19 @@ function animate(){
   star.scale.setScalar(2.2*sc);halo.scale.setScalar(6.2*sc);
   haloMat.opacity=0.22+0.55*Math.min(1,glowPulse);
   ornList.forEach((o,i)=>{o.sp.scale.setScalar(o.s0*(0.86+0.18*Math.sin(t*2.2+i)))});
+  handVis+=((camOn?1:0)-handVis)*0.09;
+  handA+=(handAT-handA)*0.22;
+  const rrS=R*(1-handU)*1.12;
+  handDot.position.set(Math.sin(handA)*rrS,handU*H,Math.cos(handA)*rrS);
+  handHalo.position.copy(handDot.position);
+  handMat.opacity=0.9*handVis;
+  handHalo.material.opacity=0.30*handVis;
+  handHalo.scale.setScalar(1.7+0.25*Math.sin(t*3.1));
+  handDot.scale.setScalar(0.92+0.08*Math.sin(t*2.4));
+  if(camOn&&handVis>0.5&&(t-trailT)>0.17){
+    trailT=t;
+    burst(handDot.position.clone(),20,0.5);
+  }
   photoSlots.forEach(p=>{
     const k=Math.min(1,(performance.now()-p.t0)/750);
     p.g.scale.setScalar(0.25+0.75*(1-Math.pow(1-k,3)));
